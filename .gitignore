@@ -1,0 +1,8 @@
+# Git ignore rules
+.venv/
+__pycache__/
+mlruns/
+models/*.joblib
+data/raw/*.csv
+data/processed/*
+/.ipynb_checkpoints/

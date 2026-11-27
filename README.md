@@ -1,0 +1,157 @@
+# Post-Earthquake Building Damage Triage
+
+An end-to-end machine learning system that predicts whether a building is likely to suffer **severe earthquake damage** (grades 4-5) from its pre-earthquake attributes, served via a FastAPI endpoint to help prioritise inspections.
+
+> **Disclaimer:** This is a decision-support tool. It does not replace professional structural inspection.
+
+## Problem
+After a major earthquake, inspectors cannot visit every building at once. This project ranks buildings by risk so teams know where to go first. Run before an earthquake, it can also flag vulnerable building types for retrofit.
+
+## Dataset
+- **Source:** 2015 Nepal Earthquake building survey, National Planning Commission - https://eq2015.npc.gov.np/#/download
+- **Used version:** Kaggle "Earthquake damage in Nepal" (single file, 17 columns)
+- **Target:** `damage_grade` -> `severe` (1 if grade 4 or 5, else 0)
+- **Leakage removed:** `count_floors_post_eq`, `height_ft_post_eq`
+- **Dropped identifier:** `building_id`
+- **Split:** grouped by `district_id` so test districts are unseen
+- **License:** check and cite the original source before redistribution. Raw data is not committed to this repo.
+
+## Approach
+1. EDA and data validation
+2. Leak-free preprocessing in a scikit-learn pipeline
+3. Baselines: majority class, rule-based, logistic regression
+4. Main model: LightGBM with class weights and light tuning
+5. Evaluation: recall (severe), precision, PR-AUC, precision@top-k
+6. Error analysis by district, age, foundation type; SHAP explanations
+7. Serving with FastAPI in Docker
+8. Monitoring plan for drift and performance
+
+## Results
+| Model | PR-AUC | Recall (severe) | Precision (severe) |
+|---|---|---|---|
+| Majority class | TBD | TBD | TBD |
+| Rule-based | TBD | TBD | TBD |
+| Logistic regression | TBD | TBD | TBD |
+| LightGBM | TBD | TBD | TBD |
+
+*Fill in after running experiments.*
+
+## Project Structure
+```
+.
+├── README.md
+├── PRD.md
+├── requirements.txt
+├── Dockerfile
+├── Makefile
+├── data/
+│   ├── raw/                # not committed
+│   └── processed/
+├── notebooks/
+│   ├── 01_eda.ipynb
+│   ├── 02_baselines.ipynb
+│   └── 03_modeling.ipynb
+├── src/
+│   ├── config.py
+│   ├── data.py             # load, validate, target creation
+│   ├── features.py         # pipeline and engineered features
+│   ├── train.py            # training and MLflow logging
+│   ├── evaluate.py         # metrics, top-k, error analysis
+│   └── monitor.py          # drift checks (PSI)
+├── app/
+│   ├── main.py             # FastAPI app
+│   └── schemas.py          # pydantic models
+├── models/
+│   └── model.joblib
+├── tests/
+│   ├── test_features.py
+│   └── test_api.py
+├── reports/
+│   ├── figures/
+│   ├── monitoring_plan.md
+│   └── final_report.pdf
+└── mlruns/
+```
+
+## Setup
+```bash
+git clone <your-repo-url>
+cd building-damage-triage
+python -m venv .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+```
+Place the downloaded CSV at `data/raw/earthquake_damage_nepal.csv`.
+
+## Usage
+```bash
+# Train and log experiments
+python -m src.train
+
+# View experiment tracking
+mlflow ui
+
+# Run tests
+pytest
+
+# Start API locally
+uvicorn app.main:app --reload
+```
+Docs at http://127.0.0.1:8000/docs
+
+## Docker
+```bash
+docker build -t damage-triage .
+docker run -p 8000:8000 damage-triage
+```
+
+## API
+`POST /predict`
+```json
+{
+  "district_id": 23,
+  "count_floors_pre_eq": 2,
+  "age_building": 15,
+  "plinth_area_sq_ft": 400,
+  "height_ft_pre_eq": 18,
+  "land_surface_condition": "Flat",
+  "foundation_type": "Mud mortar-Stone/Brick",
+  "roof_type": "Bamboo/Timber-Light roof",
+  "ground_floor_type": "Mud",
+  "other_floor_type": "Timber/Bamboo-Mud",
+  "position": "Not attached",
+  "plan_configuration": "Rectangular"
+}
+```
+Response:
+```json
+{"severe_probability": 0.78, "prediction": 1, "priority": "High", "model_version": "1.0.0"}
+```
+Other endpoints: `POST /predict/batch` (CSV upload, ranked output), `GET /health`, `GET /model-info`.
+
+## Experiment Tracking
+MLflow logs parameters, metrics, the model artifact and plots. Screenshots are in `reports/figures/`.
+
+## Monitoring
+See `reports/monitoring_plan.md`. Key checks: feature PSI, prediction drift, null/unseen-category rate, performance on newly labelled data, and API latency.
+
+## Reproducibility
+- Fixed random seed (42)
+- Pinned dependencies in `requirements.txt`
+- Grouped split defined in `src/data.py`
+- One-command training: `make train`
+
+## Limitations
+- Data is from the 2015 Gorkha earthquake in specific districts; generalisation elsewhere is untested.
+- Only pre-earthquake structural features are used, so predictions are limited by this feature set.
+- Survey labels are surveyor-assigned and may contain noise.
+- Not a substitute for engineering inspection.
+
+## Ethics
+The data contains no personal information. Results should be reviewed per district for uneven error rates, and the tool must be used with human oversight.
+
+## Acknowledgements
+National Planning Commission, Government of Nepal (2015 Nepal Earthquake Open Data); Kaggle dataset contributors.
+
+## License
+Code: MIT. Data: see original source terms.
