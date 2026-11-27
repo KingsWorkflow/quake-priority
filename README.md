@@ -1,4 +1,4 @@
-# Post-Earthquake Building Damage Triage
+# Quake Priority
 
 An end-to-end machine learning system that predicts whether a building is likely to suffer **severe earthquake damage** (grades 4-5) from its pre-earthquake attributes, served via a FastAPI endpoint to help prioritise inspections.
 
@@ -76,7 +76,7 @@ After a major earthquake, inspectors cannot visit every building at once. This p
 ## Setup
 ```bash
 git clone <your-repo-url>
-cd building-damage-triage
+cd building-quake-priority
 python -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
@@ -101,8 +101,8 @@ Docs at http://127.0.0.1:8000/docs
 
 ## Docker
 ```bash
-docker build -t damage-triage .
-docker run -p 8000:8000 damage-triage
+docker build -t quake-priority .
+docker run -p 8000:8000 quake-priority
 ```
 
 ## API

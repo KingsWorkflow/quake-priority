@@ -1,6 +1,6 @@
-# PRD: Post-Earthquake Building Damage Triage
+# PRD: Quake Priority
 
-**Version:** 1.0 | **Owner:** PD Advertising | **Status:** Draft | **Course:** Applied Machine Learning, End-to-End ML System
+**Version:** 1.0 | **Owner:** Prashanna Dhami | **Status:** Draft | **Course:** Applied Machine Learning, End-to-End ML System
 
 ## 1. Overview
 A machine learning system that predicts whether a building is likely to suffer **severe earthquake damage** from its pre-earthquake structural attributes. A deployed API returns a probability and a priority tier so that inspection teams can decide which buildings to assess first.
