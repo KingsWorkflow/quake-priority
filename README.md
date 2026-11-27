@@ -8,8 +8,8 @@ An end-to-end machine learning system that predicts whether a building is likely
 After a major earthquake, inspectors cannot visit every building at once. This project ranks buildings by risk so teams know where to go first. Run before an earthquake, it can also flag vulnerable building types for retrofit.
 
 ## Dataset
-- **Source:** 2015 Nepal Earthquake building survey, National Planning Commission - https://eq2015.npc.gov.np/#/download
-- **Used version:** Kaggle "Earthquake damage in Nepal" (single file, 17 columns)
+- **Source:** 2015 Nepal Earthquake building survey, National Planning Commission - https://eq2015.npc.gov.np/#/download. Dataset: www.kaggle.com/datasets/domingosnhamussusa/earthquake-damage-in-nepal
+- **Used version:** Kaggle dataset "earthquake-damage-in-nepal" (www.kaggle.com/datasets/domingosnhamussusa/earthquake-damage-in-nepal, single file, 17 columns)
 - **Target:** `damage_grade` -> `severe` (1 if grade 4 or 5, else 0)
 - **Leakage removed:** `count_floors_post_eq`, `height_ft_post_eq`
 - **Dropped identifier:** `building_id`
@@ -151,7 +151,7 @@ See `reports/monitoring_plan.md`. Key checks: feature PSI, prediction drift, nul
 The data contains no personal information. Results should be reviewed per district for uneven error rates, and the tool must be used with human oversight.
 
 ## Acknowledgements
-National Planning Commission, Government of Nepal (2015 Nepal Earthquake Open Data); Kaggle dataset contributors.
+National Planning Commission, Government of Nepal (2015 Nepal Earthquake Open Data) and contributors from www.kaggle.com/datasets/domingosnhamussusa/earthquake-damage-in-nepal.
 
 ## License
 Code: MIT. Data: see original source terms.

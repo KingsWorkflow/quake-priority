@@ -32,7 +32,7 @@ After a major earthquake, thousands of buildings need inspection, but engineers 
 - A production-grade GIS platform.
 
 ## 6. Data
-- **Source:** 2015 Nepal earthquake building damage survey, National Planning Commission (https://eq2015.npc.gov.np/#/download), single-file Kaggle version "Earthquake damage in Nepal".
+- **Source:** 2015 Nepal earthquake building damage survey, National Planning Commission (https://eq2015.npc.gov.np/#/download). Used dataset: www.kaggle.com/datasets/domingosnhamussusa/earthquake-damage-in-nepal (single file, 17 columns).
 - **Unit of analysis:** one building.
 - **Target:** `damage_grade` converted to `severe` = 1 if grade 4 or 5, else 0.
 - **Group column (split only):** `district_id`.
