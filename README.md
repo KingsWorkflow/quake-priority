@@ -87,8 +87,8 @@ Place the downloaded CSV at `data/raw/NepalEarthquakeDamage2015.csv`.
 Use [`data/sample_building_register.csv`](./data/sample_building_register.csv) as a
 100-house synthetic example of the building-register upload format. Replace its
 fictional building and location details with verified records before creating an
-operational priority list. The dashboard displays a ranked table only after you
-upload a register and select **Scan buildings and create inspection priority list**.
+operational priority list. Upload and scan the register from **Batch triage**;
+**Overview** summarizes the latest scan and highlights the five highest-risk houses.
 The older `data/sample_buildings.csv` filename is retained as a compatibility copy
 for dashboard processes that already imported the previous path.
 
@@ -110,8 +110,9 @@ uvicorn app.main:app --reload
 streamlit run app/streamlit_app.py
 ```
 Docs at http://127.0.0.1:8000/docs
-The dashboard opens at http://localhost:8501 and includes single-building risk assessment,
-ranked batch CSV triage, model performance, and an optional dataset explorer.
+The dashboard opens at http://localhost:8501. Overview summarizes the latest scan and
+high-risk buildings; use Batch triage to upload and scan a building register. The
+dashboard also includes single-building assessment and an optional dataset explorer.
 
 ## Docker
 ```bash

@@ -208,6 +208,43 @@ def category_options(model, feature: str) -> list[str]:
         return ["Unknown"]
 
 
+def format_inspection_rows(rows: pd.DataFrame) -> pd.DataFrame:
+    displayed = rows.copy()
+    displayed["probability"] = displayed["probability"].map(
+        lambda value: value if isinstance(value, str) else f"{value:.0%}"
+    )
+    displayed = displayed.rename(
+        columns={
+            "rank": "Visit order",
+            "building_id": "Building ID",
+            "district_id": "District",
+            "municipality": "Municipality",
+            "ward": "Ward",
+            "address": "Address",
+            "probability": "Estimated risk",
+            "prediction": "Severe damage likely",
+            "priority": "Inspection group",
+        }
+    )
+    display_columns = (
+        "Visit order",
+        "Building ID",
+        "District",
+        "Municipality",
+        "Ward",
+        "Address",
+        "Estimated risk",
+        "Severe damage likely",
+        "Inspection group",
+    )
+    return displayed[[column for column in display_columns if column in displayed.columns]]
+
+
+def render_priority_chart(priorities: pd.Series) -> None:
+    chart_data = priorities.rename_axis("Priority").rename("Buildings").reset_index()
+    st.bar_chart(chart_data, x="Priority", y="Buildings", color="#e85d3f")
+
+
 def render_inspection_table(ranked: pd.DataFrame, key_prefix: str) -> None:
     page_size = st.selectbox(
         "Houses per page",
@@ -236,42 +273,7 @@ def render_inspection_table(ranked: pd.DataFrame, key_prefix: str) -> None:
             st.session_state[page_key] = page + 1
             st.rerun()
 
-    displayed["probability"] = displayed["probability"].map(lambda value: f"{value:.0%}")
-    displayed = displayed.rename(
-        columns={
-            "rank": "Visit order",
-            "source_row": "Register row",
-            "building_id": "Building ID",
-            "district_id": "District",
-            "vdcmun_id": "Municipality ID",
-            "municipality": "Municipality",
-            "ward_id": "Ward ID",
-            "ward": "Ward",
-            "address": "Address",
-            "probability": "Estimated risk",
-            "prediction": "Severe damage likely",
-            "priority": "Inspection group",
-        }
-    )
-    display_columns = [
-        column
-        for column in (
-            "Visit order",
-            "Building ID",
-            "District",
-            "Municipality",
-            "Municipality ID",
-            "Ward",
-            "Ward ID",
-            "Address",
-            "Register row",
-            "Estimated risk",
-            "Severe damage likely",
-            "Inspection group",
-        )
-        if column in displayed.columns
-    ]
-    st.dataframe(displayed[display_columns], hide_index=True, use_container_width=True)
+    st.dataframe(format_inspection_rows(displayed), hide_index=True, use_container_width=True)
 
 
 def show_hero(title: str, subtitle: str, section: str) -> None:
@@ -287,91 +289,51 @@ def show_hero(title: str, subtitle: str, section: str) -> None:
     )
 
 
-def render_overview(model) -> None:
+def render_overview() -> None:
     show_hero(
-        "Inspection priority list",
-        "Find the buildings that should be checked first and share a clear visit order with your team.",
-        "Quake Priority · Field operations",
+        "Inspection dashboard",
+        "A quick view of the latest building scan and the inspections that should happen first.",
+        "Quake Priority · Operations overview",
     )
-    st.write(
-        "Upload a building register with each house's pre-earthquake details. "
-        "After scanning, the dashboard ranks buildings from highest to lowest estimated severe-damage risk."
-    )
-    template_col, upload_col = st.columns([1, 2])
-    with template_col:
+    ranked = st.session_state.get("latest_scan_ranked")
+    scan_name = st.session_state.get("latest_scan_name")
+    if ranked is None:
+        ranked = st.session_state.get("quake_priority_batch")
+    if ranked is None:
+        ranked = st.session_state.get("overview_ranked_list")
+
+    if ranked is None:
+        st.info(
+            "No building scan is available yet. Open Batch triage to upload a building register and create an inspection order."
+        )
         st.download_button(
             "Download 100-house sample input CSV",
             data=SAMPLE_BUILDINGS_PATH.read_bytes(),
             file_name="sample_building_register.csv",
             mime="text/csv",
-            use_container_width=True,
         )
-    with upload_col:
-        uploaded = st.file_uploader(
-            "Upload building register (CSV)",
-            type=["csv"],
-            key="overview_building_register",
-            help="A building ID, district, and ward or address help teams locate each house. Required building details are listed in the template.",
-        )
-    st.caption(
-        "The sample contains 100 fictional building records in the required input format. "
-        "Replace the sample values with verified building details before using this for real planning."
-    )
-
-    if uploaded is None:
-        st.info(
-            "No building register uploaded. Download the sample input CSV to see the required format, "
-            "then upload your completed register to scan and create a priority list."
-        )
-        st.markdown(
-            "**Required building details:** floors, age, floor area, height, land surface, "
-            "foundation, roof, ground floor, upper floors, position, and plan shape."
-        )
-        st.caption(
-            "Building ID, district, municipality, ward, and address are optional location details "
-            "that will appear in the ranked results when provided."
-        )
-        with st.expander("Important safety note"):
-            st.write(
-                "This is a screening aid, not a structural safety check. "
-                "Inspection teams should confirm every building on site and follow local emergency procedures."
-            )
-        return
-
-    upload_bytes = uploaded.getvalue()
-    upload_id = hashlib.sha256(upload_bytes).hexdigest()
-    if st.session_state.get("overview_upload_id") != upload_id:
-        st.session_state.pop("overview_ranked_list", None)
-        st.session_state["overview_upload_id"] = upload_id
-    try:
-        frame, warnings = validate_batch(upload_bytes)
-    except ValueError as exc:
-        st.error(f"Could not create the inspection list: {exc}")
-        return
-    for message in warnings:
-        st.warning(message)
-
-    if st.button("Scan buildings and create inspection priority list", type="primary"):
-        with st.spinner("Preparing the inspection order…"):
-            try:
-                st.session_state["overview_ranked_list"] = rank_inspections(frame, model=model)
-            except (FileNotFoundError, ValueError) as exc:
-                st.error(f"Could not create the inspection list: {exc}")
-                return
-
-    ranked = st.session_state.get("overview_ranked_list")
-    if ranked is None:
-        st.caption(f"{len(frame):,} buildings ready to be ranked.")
         return
 
     priorities = ranked["priority"].value_counts().reindex(["High", "Medium", "Low"], fill_value=0)
-    summary = st.columns(3)
-    summary[0].metric("Buildings in list", f"{len(ranked):,}")
-    summary[1].metric("Arrange inspection first", f"{priorities['High']:,}")
-    summary[2].metric("Next inspection group", f"{priorities['Medium']:,}")
+    summary = st.columns(4)
+    summary[0].metric("Buildings scanned", f"{len(ranked):,}")
+    summary[1].metric("High priority", f"{priorities['High']:,}")
+    summary[2].metric("Medium priority", f"{priorities['Medium']:,}")
+    summary[3].metric("Low priority", f"{priorities['Low']:,}")
 
-    st.subheader("Houses to inspect first")
-    render_inspection_table(ranked, f"overview_uploaded_{upload_id[:12]}")
+    if scan_name:
+        st.caption(f"Latest scan: {scan_name} · Results remain available while you switch pages.")
+
+    st.subheader("Buildings by inspection priority")
+    render_priority_chart(priorities)
+
+    st.subheader("Highest-risk buildings")
+    st.caption("Start inspections with these buildings, then continue through the full ranked list in Batch triage.")
+    st.dataframe(
+        format_inspection_rows(ranked.head(5)),
+        hide_index=True,
+        use_container_width=True,
+    )
     st.download_button(
         "Download complete inspection list",
         data=ranked.to_csv(index=False).encode("utf-8"),
@@ -468,12 +430,29 @@ def render_batch(model) -> None:
         mime="text/csv",
     )
     st.caption("Required columns: all pre-earthquake model features. `district_id` is optional; post-earthquake and target columns are ignored.")
-    uploaded = st.file_uploader("Upload building records", type=["csv"], accept_multiple_files=False)
-    if uploaded is None:
+    uploaded = st.file_uploader(
+        "Upload building records",
+        type=["csv"],
+        accept_multiple_files=False,
+        key="batch_building_register",
+    )
+    if uploaded is not None:
+        upload_bytes = uploaded.getvalue()
+        st.session_state["batch_upload_bytes"] = upload_bytes
+        st.session_state["batch_upload_name"] = uploaded.name
+    else:
+        upload_bytes = st.session_state.get("batch_upload_bytes")
+
+    if upload_bytes is None:
         st.info("Upload a UTF-8 CSV to see risk scores and a ranked inspection queue.")
         return
+    if uploaded is None:
+        st.info(
+            f"Using the previously uploaded register: "
+            f"{st.session_state.get('batch_upload_name', 'building register')}. "
+            "Your scan results are retained while you move between pages."
+        )
 
-    upload_bytes = uploaded.getvalue()
     upload_id = hashlib.sha256(upload_bytes).hexdigest()
     if st.session_state.get("quake_priority_upload_id") != upload_id:
         st.session_state.pop("quake_priority_batch", None)
@@ -494,11 +473,15 @@ def render_batch(model) -> None:
             except (FileNotFoundError, ValueError) as exc:
                 st.error(f"Batch scoring failed: {exc}")
                 return
-        ranked["probability"] = ranked["probability"].map(lambda value: f"{value:.1%}")
         st.session_state["quake_priority_batch"] = ranked
+        st.session_state["latest_scan_ranked"] = ranked
+        st.session_state["latest_scan_name"] = st.session_state.get(
+            "batch_upload_name", "building register"
+        )
 
     ranked = st.session_state.get("quake_priority_batch")
     if ranked is None:
+        st.caption(f"{len(frame):,} buildings ready to be ranked.")
         return
     counts = ranked["priority"].value_counts().reindex(["High", "Medium", "Low"], fill_value=0)
     summary = st.columns(4)
@@ -509,10 +492,14 @@ def render_batch(model) -> None:
     chart, table = st.columns([0.75, 1.6])
     with chart:
         st.subheader("Queue by priority")
-        st.bar_chart(counts, color="#e85d3f")
+        render_priority_chart(counts)
     with table:
         st.subheader("Highest-risk buildings")
-        st.dataframe(ranked.head(100), hide_index=True, use_container_width=True)
+        st.dataframe(
+            format_inspection_rows(ranked.head(100)),
+            hide_index=True,
+            use_container_width=True,
+        )
     st.download_button(
         "Download ranked results",
         data=ranked.to_csv(index=False).encode("utf-8"),
@@ -624,7 +611,7 @@ with st.sidebar:
     st.caption("On-site checks are always required.")
 
 if page == "Overview":
-    render_overview(model)
+    render_overview()
 elif page == "Assess a building":
     render_assessment(model)
 elif page == "Batch triage":
