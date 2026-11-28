@@ -1,5 +1,6 @@
 
 import pandas as pd
+from src.utils import get_logger
 from sklearn.model_selection import GroupShuffleSplit
 from sklearn.impute import SimpleImputer
 from sklearn.preprocessing import StandardScaler, OneHotEncoder
@@ -59,7 +60,6 @@ def grouped_split(df):
         n_splits=1,
         test_size=TEST_SIZE,
         random_state=SEED,
-        groups=df[GROUP_COL],
     )
     X = df.iloc[:, :]
     train_df, test_df = next(gss.split(X, groups=df[GROUP_COL]))
