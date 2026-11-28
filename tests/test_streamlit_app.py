@@ -42,6 +42,7 @@ def test_latest_scan_dashboard_and_batch_results_survive_navigation():
     app.session_state["quake_priority_upload_id"] = upload_id
     app.session_state["quake_priority_batch"] = ranked
     app.session_state["latest_scan_ranked"] = ranked
+    app.session_state["latest_scan_id"] = upload_id
     app.session_state["latest_scan_name"] = "building_register.csv"
     app.run()
 
@@ -49,7 +50,14 @@ def test_latest_scan_dashboard_and_batch_results_survive_navigation():
     overview_table = app.dataframe[0].value
     assert len(overview_table) == 5
     assert {"Register row", "Municipality ID", "Ward ID"}.isdisjoint(overview_table.columns)
-    first_building_id = overview_table.iloc[0]["Building ID"]
+    assert overview_table.iloc[0]["Visit order"] == 1
+
+    next_page = next(button for button in app.button if button.label == "Next →")
+    next_page.click().run()
+    overview_table = app.dataframe[0].value
+    assert len(overview_table) == 5
+    assert overview_table.iloc[0]["Visit order"] == 6
+    second_page_building_id = overview_table.iloc[0]["Building ID"]
 
     app.radio[0].set_value("Batch triage").run()
     assert not app.exception
@@ -62,5 +70,6 @@ def test_latest_scan_dashboard_and_batch_results_survive_navigation():
 
     assert not app.exception
     assert len(app.dataframe[0].value) == 5
-    assert app.dataframe[0].value.iloc[0]["Building ID"] == first_building_id
+    assert app.dataframe[0].value.iloc[0]["Visit order"] == 6
+    assert app.dataframe[0].value.iloc[0]["Building ID"] == second_page_building_id
     assert any(metric.label == "Buildings scanned" for metric in app.metric)

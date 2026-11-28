@@ -88,7 +88,7 @@ Use [`data/sample_building_register.csv`](./data/sample_building_register.csv) a
 100-house synthetic example of the building-register upload format. Replace its
 fictional building and location details with verified records before creating an
 operational priority list. Upload and scan the register from **Batch triage**;
-**Overview** summarizes the latest scan and highlights the five highest-risk houses.
+**Overview** summarizes the latest scan and provides a paginated risk-ranked list.
 The older `data/sample_buildings.csv` filename is retained as a compatibility copy
 for dashboard processes that already imported the previous path.
 
@@ -111,7 +111,7 @@ streamlit run app/streamlit_app.py
 ```
 Docs at http://127.0.0.1:8000/docs
 The dashboard opens at http://localhost:8501. Overview summarizes the latest scan and
-high-risk buildings; use Batch triage to upload and scan a building register. The
+provides a paginated priority list; use Batch triage to upload and scan a building register. The
 dashboard also includes single-building assessment and an optional dataset explorer.
 
 ## Docker

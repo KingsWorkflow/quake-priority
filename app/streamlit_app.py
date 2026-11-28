@@ -328,12 +328,14 @@ def render_overview() -> None:
     render_priority_chart(priorities)
 
     st.subheader("Highest-risk buildings")
-    st.caption("Start inspections with these buildings, then continue through the full ranked list in Batch triage.")
-    st.dataframe(
-        format_inspection_rows(ranked.head(5)),
-        hide_index=True,
-        use_container_width=True,
+    st.caption("The list is ordered from highest to lowest estimated risk. Use the page controls to review all scanned buildings.")
+    scan_id = (
+        st.session_state.get("latest_scan_id")
+        or st.session_state.get("quake_priority_upload_id")
+        or st.session_state.get("overview_upload_id")
+        or "latest"
     )
+    render_inspection_table(ranked, f"overview_scan_{scan_id[:12]}")
     st.download_button(
         "Download complete inspection list",
         data=ranked.to_csv(index=False).encode("utf-8"),
@@ -475,6 +477,7 @@ def render_batch(model) -> None:
                 return
         st.session_state["quake_priority_batch"] = ranked
         st.session_state["latest_scan_ranked"] = ranked
+        st.session_state["latest_scan_id"] = upload_id
         st.session_state["latest_scan_name"] = st.session_state.get(
             "batch_upload_name", "building register"
         )
