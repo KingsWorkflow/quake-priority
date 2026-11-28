@@ -1,0 +1,19 @@
+services:
+  api:
+    build: .
+    image: quake-priority:local
+    ports:
+      - "8000:8000"
+
+  dashboard:
+    build: .
+    image: quake-priority:local
+    command:
+      - streamlit
+      - run
+      - app/streamlit_app.py
+      - --server.address=0.0.0.0
+      - --server.port=8501
+      - --server.headless=true
+    ports:
+      - "8501:8501"

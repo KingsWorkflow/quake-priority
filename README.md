@@ -115,9 +115,24 @@ provides a paginated priority list; use Batch triage to upload and scan a buildi
 The dashboard also includes single-building assessment.
 
 ## Docker
+
+The Docker image contains the API, Streamlit dashboard, trained model, and synthetic
+building-register examples. The raw training dataset is not needed to run the services.
+From the repository root, start both services with Docker Compose:
+
+```bash
+docker compose up --build
+```
+
+Open the dashboard at http://localhost:8501 and the API documentation at
+http://localhost:8000/docs. Stop both containers with `Ctrl+C`, or run
+`docker compose down` from another terminal.
+
+To run only the API without Compose:
+
 ```bash
 docker build -t quake-priority .
-docker run -p 8000:8000 quake-priority
+docker run --rm -p 8000:8000 quake-priority
 ```
 
 ## API
