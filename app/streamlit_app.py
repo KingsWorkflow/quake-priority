@@ -2,11 +2,9 @@ from __future__ import annotations
 
 import hashlib
 import sys
-from io import BytesIO
 from pathlib import Path
 
 import joblib
-import numpy as np
 import pandas as pd
 import streamlit as st
 from mlflow.tracking import MlflowClient
@@ -18,9 +16,7 @@ if str(PROJECT_ROOT) not in sys.path:
 
 from src.config import (
     CATEGORICAL_FEATURES,
-    DATA_RAW,
     DECISION_THRESHOLD,
-    FEATURES,
     MODEL_PATH,
     ROOT,
     SAMPLE_BUILDINGS_PATH,
@@ -184,14 +180,6 @@ def get_latest_metrics() -> dict[str, float]:
     if not runs:
         return {}
     return {key: float(value) for key, value in runs[0].data.metrics.items()}
-
-
-@st.cache_data(show_spinner="Loading survey data…")
-def read_dataset(file_bytes: bytes | None, source_path: str, modified_at: float) -> pd.DataFrame:
-    if file_bytes is not None:
-        return pd.read_csv(BytesIO(file_bytes), low_memory=False)
-    del modified_at
-    return pd.read_csv(source_path, low_memory=False)
 
 
 def category_options(model, feature: str) -> list[str]:
@@ -512,88 +500,6 @@ def render_batch(model) -> None:
     )
 
 
-def render_data_explorer() -> None:
-    show_hero(
-        "Explore survey data",
-        "Review data quality and building-damage patterns before planning an inspection campaign.",
-        "Data workspace · Survey explorer",
-    )
-    default_path = DATA_RAW / "NepalEarthquakeDamage2015.csv"
-    uploaded = st.file_uploader("Optional: explore a different survey CSV", type=["csv"], key="explorer_upload")
-    file_bytes = uploaded.getvalue() if uploaded is not None else None
-    if file_bytes is None and not default_path.is_file():
-        st.warning(f"Reference survey not found at `{default_path}`. Upload a CSV to use the explorer.")
-        return
-    modified_at = default_path.stat().st_mtime if file_bytes is None else 0.0
-    source = "Uploaded file" if file_bytes is not None else str(default_path)
-    try:
-        data = read_dataset(file_bytes, source, modified_at)
-    except (OSError, pd.errors.ParserError, UnicodeDecodeError, ValueError) as exc:
-        st.error(f"Could not load survey data: {exc}")
-        return
-    if data.empty:
-        st.warning("The selected CSV contains no rows.")
-        return
-
-    severe_share: float | None = None
-    if "damage_grade" in data:
-        grades = pd.to_numeric(data["damage_grade"].astype(str).str.extract(r"(\d+)")[0], errors="coerce")
-        valid = grades.notna()
-        if valid.any():
-            severe_share = float((grades[valid] >= 4).mean())
-    missing_share = float(data.isna().to_numpy().mean())
-    columns = st.columns(4)
-    columns[0].metric("Survey rows", f"{len(data):,}")
-    columns[1].metric("Columns", f"{len(data.columns):,}")
-    columns[2].metric("Missing cells", f"{missing_share:.1%}")
-    columns[3].metric("Severe labels", f"{severe_share:.1%}" if severe_share is not None else "Not available")
-
-    filtered = data
-    if "district_id" in data.columns:
-        districts = sorted(data["district_id"].dropna().unique().tolist(), key=str)
-        chosen = st.multiselect("Filter districts", districts, default=[])
-        if chosen:
-            filtered = data[data["district_id"].isin(chosen)]
-    left, right = st.columns(2)
-    with left:
-        st.subheader("Damage-grade distribution")
-        if "damage_grade" in filtered.columns:
-            st.bar_chart(filtered["damage_grade"].fillna("Missing").astype(str).value_counts().sort_index(), color="#e85d3f")
-        else:
-            st.info("This file has no `damage_grade` column.")
-    with right:
-        st.subheader("Feature distribution")
-        candidates = [column for column in FEATURES if column in filtered.columns]
-        if candidates:
-            feature = st.selectbox("Choose a feature", candidates)
-            if pd.api.types.is_numeric_dtype(filtered[feature]):
-                histogram = filtered[feature].dropna().value_counts(bins=20, sort=False).sort_index()
-                histogram.index = [
-                    f"{interval.left:g} to {interval.right:g}"
-                    for interval in histogram.index
-                ]
-                st.bar_chart(histogram, color="#2f7180")
-            else:
-                st.bar_chart(filtered[feature].fillna("Missing").astype(str).value_counts().head(15), color="#2f7180")
-        else:
-            st.info("No model features are present in this dataset.")
-
-    st.subheader("Data quality")
-    missing = data.isna().mean().sort_values(ascending=False)
-    st.dataframe(
-        missing.rename("Missing rate").to_frame().query("`Missing rate` > 0").head(20).style.format("{:.1%}"),
-        use_container_width=True,
-    )
-    st.subheader("Sample records")
-    st.dataframe(filtered.head(100), hide_index=True, use_container_width=True)
-    st.download_button(
-        "Download filtered rows",
-        data=filtered.head(10000).to_csv(index=False).encode("utf-8"),
-        file_name="quake_priority_survey_sample.csv",
-        mime="text/csv",
-    )
-
-
 try:
     model = get_model()
 except FileNotFoundError as exc:
@@ -606,7 +512,7 @@ with st.sidebar:
     st.markdown("---")
     page = st.radio(
         "Workspace",
-        ["Overview", "Assess a building", "Batch triage", "Data explorer"],
+        ["Overview", "Assess a building", "Batch triage"],
         label_visibility="collapsed",
     )
     st.markdown("---")
@@ -619,5 +525,3 @@ elif page == "Assess a building":
     render_assessment(model)
 elif page == "Batch triage":
     render_batch(model)
-else:
-    render_data_explorer()

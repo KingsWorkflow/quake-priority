@@ -111,8 +111,8 @@ streamlit run app/streamlit_app.py
 ```
 Docs at http://127.0.0.1:8000/docs
 The dashboard opens at http://localhost:8501. Overview summarizes the latest scan and
-provides a paginated priority list; use Batch triage to upload and scan a building register. The
-dashboard also includes single-building assessment and an optional dataset explorer.
+provides a paginated priority list; use Batch triage to upload and scan a building register.
+The dashboard also includes single-building assessment.
 
 ## Docker
 ```bash

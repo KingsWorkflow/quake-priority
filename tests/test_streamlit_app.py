@@ -16,6 +16,7 @@ def test_dashboard_renders_and_single_assessment_runs():
     assert "Inspection dashboard" in overview_copy
     assert "PR-AUC" not in overview_copy
     assert len(app.get("file_uploader")) == 0
+    assert "Data explorer" not in app.radio[0].options
     assert "Download 100-house sample input CSV" in [
         button.label for button in app.get("download_button")
     ]
