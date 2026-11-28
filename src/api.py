@@ -1,4 +1,6 @@
 
+from fastapi import APIRouter
+
 from src.predict import load_model, priority_tier, predict_single, predict_batch
 
 router = APIRouter()

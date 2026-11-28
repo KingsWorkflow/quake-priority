@@ -29,12 +29,12 @@ After a major earthquake, inspectors cannot visit every building at once. This p
 ## Results
 | Model | PR-AUC | Recall (severe) | Precision (severe) |
 |---|---|---|---|
-| Majority class | TBD | TBD | TBD |
+| Majority class | 0.3731 | 1.0000 | 0.3731 |
 | Rule-based | TBD | TBD | TBD |
-| Logistic regression | TBD | TBD | TBD |
-| LightGBM | TBD | TBD | TBD |
+| Logistic regression | 0.5174 | 0.8824 | 0.4870 |
+| LightGBM | 0.5401 | 0.8219 | 0.5097 |
 
-*Fill in after running experiments.*
+Metrics come from a fixed district-grouped held-out test set (20% of districts).
 
 ## Project Structure
 ```
@@ -81,7 +81,7 @@ python -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 ```
-Place the downloaded CSV at `data/raw/earthquake_damage_nepal.csv`.
+Place the downloaded CSV at `data/raw/NepalEarthquakeDamage2015.csv`.
 
 ## Usage
 ```bash

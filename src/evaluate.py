@@ -1,17 +1,11 @@
 
-import logging
-
 import numpy as np
 from sklearn.metrics import (
-    confusion_matrix,
+    average_precision_score,
     precision_score,
     recall_score,
-    roc_auc_score,
 )
-
-from src.data import FEATURES
-
-
+from src.utils import get_logger
 logger = get_logger("kilo")
 
 
@@ -21,30 +15,21 @@ def evaluate(model, X, y):
     y_proba = model.predict_proba(X)[:, 1]
     recall_severe = recall_score(y, y_pred, pos_label=1)
     precision_severe = precision_score(y, y_pred, pos_label=1)
-    pr_auc = roc_auc_score(y, y_proba)
-    k_frac = 0.2
-    def precision_at_top_k(y_true, y_proba, k_frac=k_frac):
-        ranked_indices = np.argsort(-y_proba, axis=1)
-        top_k = ranked_indices[..., : int(len(y_true) * k_frac)]
-        y_pred_top = np.zeros(len(y_true), dtype=int)
-        for i in range(len(y_true)):
-            pred_idx = top_k[i]
-            y_pred_top[i] = 1 if y_proba[i, pred_idx] >= 0 else 0
-        return float(y_pred_top.mean())
+    pr_auc = average_precision_score(y, y_proba)
+    top_k_precision = precision_at_top_k(y, y_proba)
+    zero_division = 0
     return {
-        "recall_severe": float(recall_severe),
-        "precision_severe": float(precision_severe),
+        "recall_severe": float(recall_score(y, y_pred, pos_label=1, zero_division=zero_division)),
+        "precision_severe": float(precision_score(y, y_pred, pos_label=1, zero_division=zero_division)),
         "pr_auc": float(pr_auc),
-        "precision_at_top_k": float(precision_at_top_k(y_test, y_proba)),  # placeholder arg
+        "precision_at_top_k": float(top_k_precision),
     }
 
 
 def precision_at_top_k(y_true, y_proba, k_frac=0.2):
     """Precision at the top k% of predicted probabilities."""
-    ranked_indices = np.argsort(-y_proba, axis=1)
-    top_k = ranked_indices[..., : int(len(y_true) * k_frac)]
-    y_pred_top = np.zeros(len(y_true), dtype=int)
-    for i in range(len(y_true)):
-        pred_idx = top_k[i]
-        y_pred_top[i] = 1 if y_proba[i, pred_idx] >= 0 else 0
-    return float(y_pred_top.mean())
+    y_true = np.asarray(y_true)
+    y_proba = np.asarray(y_proba)
+    k = max(1, int(len(y_true) * k_frac))
+    top_k = np.argsort(-y_proba)[:k]
+    return float(y_true[top_k].mean())

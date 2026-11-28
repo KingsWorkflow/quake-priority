@@ -1,8 +1,6 @@
-
 import joblib
-
-from src.data import FEATURES
-from src.predict import load_model, priority_tier, predict_single
+import pandas as pd
+from src.config import MODEL_PATH, FEATURES, PRIORITY_CUTOFFS, DECISION_THRESHOLD
 
 
 def load_model():
@@ -24,7 +22,11 @@ def priority_tier(p):
 def predict_single(record):
     """Predict severe probability, label, priority tier, model version for one record dict."""
     model = load_model()
-    proba = model.predict_proba([record])[0][1]
+    df = pd.DataFrame([record])
+    missing = [col for col in FEATURES if col not in df.columns]
+    if missing:
+        raise ValueError(f"Missing required features: {missing}")
+    proba = model.predict_proba(df[FEATURES])[0][1]
     tier = priority_tier(proba)
     return {
         "severe_probability": float(proba),
@@ -37,7 +39,10 @@ def predict_single(record):
 def predict_batch(df):
     """Return DataFrame sorted by probability descending."""
     model = load_model()
-    probs = model.predict_proba(df)[:, 1]
+    missing = [col for col in FEATURES if col not in df.columns]
+    if missing:
+        raise ValueError(f"Missing required features: {missing}")
+    probs = model.predict_proba(df[FEATURES])[:, 1]
     rows = []
     for idx, row in enumerate(df.itertuples()):
         rows.append({

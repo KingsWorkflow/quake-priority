@@ -24,3 +24,4 @@ def test_predict_single_keys():
     }
     result = predict_single(record)
     assert set(result.keys()) == {"severe_probability", "prediction", "priority", "model_version"}
+from src.predict import predict_single, priority_tier

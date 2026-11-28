@@ -22,9 +22,12 @@ logger = get_logger("kilo")
 def load_raw(path):
     """Load raw CSV into a DataFrame and validate expected columns are present."""
     df = pd.read_csv(path)
-    for col in ("building_id", "district_id"):
+    for col in ("building_id", "district_id", "damage_grade"):
         if col not in df.columns:
             raise ValueError(f"Missing required column '{col}' in {path}")
+    for col in FEATURES:
+        if col not in df.columns:
+            raise ValueError(f"Missing required feature '{col}' in {path}")
     logger.info(f"load_raw({path}) shape={df.shape}")
     return df
 
@@ -33,7 +36,10 @@ def build_target(df):
     """Add 'severe' (1 if damage_grade >= 4 else 0) and drop 'damage_grade'."""
     df = df.copy()
     if "damage_grade" in df.columns:
-        df["severe"] = (df["damage_grade"] >= 4).astype(int)
+        numeric_grade = pd.to_numeric(df["damage_grade"].astype(str).str.extract(r"(\d+)")[0], errors="coerce")
+        df["severe"] = (numeric_grade >= 4).astype(int)
+        if numeric_grade.isna().all():
+            raise ValueError("No valid damage_grade values found")
         df.drop(columns=["damage_grade"], inplace=True)
     else:
         df["severe"] = 0
@@ -61,8 +67,9 @@ def grouped_split(df):
         test_size=TEST_SIZE,
         random_state=SEED,
     )
-    X = df.iloc[:, :]
-    train_df, test_df = next(gss.split(X, groups=df[GROUP_COL]))
+    train_indices, test_indices = next(gss.split(df, groups=df[GROUP_COL]))
+    train_df = df.iloc[train_indices].copy()
+    test_df = df.iloc[test_indices].copy()
     logger.info(f"grouped_split train={len(train_df)} test={len(test_df)}")
     return train_df, test_df
 

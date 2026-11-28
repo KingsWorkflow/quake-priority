@@ -1,8 +1,6 @@
 from pathlib import Path
 
-from pydantic import Field
-
-ROOT = Path("/home/prashanna-server/dev/quake-priority")
+ROOT = Path(__file__).resolve().parents[1]
 DATA_RAW = ROOT / "data" / "raw"
 MODEL_PATH = ROOT / "models" / "model.joblib"
 FIGURES_DIR = ROOT / "reports" / "figures"

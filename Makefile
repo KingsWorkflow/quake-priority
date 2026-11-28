@@ -10,7 +10,7 @@ serve:
 	uvicorn app.main:app --reload
 
 docker-build:
-	docker build -t damage-triage .
+	docker build -t quake-priority .
 
 clean:
 	rm -rf .venv __pycache__ mlruns models/*.joblib data/raw/*.csv data/processed/* .ipynb_checkpoints
