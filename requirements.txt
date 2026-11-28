@@ -13,3 +13,4 @@ shap==0.46.0
 matplotlib==3.9.2
 seaborn==0.13.2
 jupyter==1.1.1
+streamlit==1.41.1

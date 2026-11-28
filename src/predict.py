@@ -19,9 +19,10 @@ def priority_tier(p):
         return "Low"
 
 
-def predict_single(record):
+def predict_single(record, model=None):
     """Predict severe probability, label, priority tier, model version for one record dict."""
-    model = load_model()
+    if model is None:
+        model = load_model()
     df = pd.DataFrame([record])
     missing = [col for col in FEATURES if col not in df.columns]
     if missing:
@@ -36,9 +37,10 @@ def predict_single(record):
     }
 
 
-def predict_batch(df):
+def predict_batch(df, model=None):
     """Return DataFrame sorted by probability descending."""
-    model = load_model()
+    if model is None:
+        model = load_model()
     missing = [col for col in FEATURES if col not in df.columns]
     if missing:
         raise ValueError(f"Missing required features: {missing}")

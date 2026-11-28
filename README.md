@@ -60,7 +60,8 @@ Metrics come from a fixed district-grouped held-out test set (20% of districts).
 │   └── monitor.py          # drift checks (PSI)
 ├── app/
 │   ├── main.py             # FastAPI app
-│   └── schemas.py          # pydantic models
+│   ├── schemas.py          # pydantic models
+│   └── streamlit_app.py    # interactive operations dashboard
 ├── models/
 │   └── model.joblib
 ├── tests/
@@ -96,8 +97,13 @@ pytest
 
 # Start API locally
 uvicorn app.main:app --reload
+
+# Start the interactive dashboard
+streamlit run app/streamlit_app.py
 ```
 Docs at http://127.0.0.1:8000/docs
+The dashboard opens at http://localhost:8501 and includes single-building risk assessment,
+ranked batch CSV triage, model performance, and an optional dataset explorer.
 
 ## Docker
 ```bash
