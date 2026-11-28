@@ -2,6 +2,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA_RAW = ROOT / "data" / "raw"
+SAMPLE_BUILDINGS_PATH = ROOT / "data" / "sample_building_register.csv"
 MODEL_PATH = ROOT / "models" / "model.joblib"
 FIGURES_DIR = ROOT / "reports" / "figures"
 

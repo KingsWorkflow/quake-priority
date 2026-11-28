@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import hashlib
+import sys
 from io import BytesIO
+from pathlib import Path
 
 import joblib
 import numpy as np
@@ -10,6 +12,10 @@ import streamlit as st
 from mlflow.tracking import MlflowClient
 from mlflow.exceptions import MlflowException
 
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+
 from src.config import (
     CATEGORICAL_FEATURES,
     DATA_RAW,
@@ -17,8 +23,9 @@ from src.config import (
     FEATURES,
     MODEL_PATH,
     ROOT,
+    SAMPLE_BUILDINGS_PATH,
 )
-from app.batch import validate_batch
+from app.batch import paginate_inspections, rank_inspections, validate_batch
 from src.predict import predict_batch, predict_single
 
 
@@ -201,18 +208,70 @@ def category_options(model, feature: str) -> list[str]:
         return ["Unknown"]
 
 
-def batch_template(model) -> bytes:
-    example: dict[str, object] = {
-        "district_id": 12,
-        "count_floors_pre_eq": 2,
-        "age_building": 15,
-        "plinth_area_sq_ft": 400,
-        "height_ft_pre_eq": 18,
-    }
-    for feature in CATEGORICAL_FEATURES:
-        choices = category_options(model, feature)
-        example[feature] = choices[0] if choices else "Unknown"
-    return pd.DataFrame([example], columns=["district_id", *FEATURES]).to_csv(index=False).encode("utf-8")
+def render_inspection_table(ranked: pd.DataFrame, key_prefix: str) -> None:
+    page_size = st.selectbox(
+        "Houses per page",
+        [5, 10, 25, 50],
+        index=0,
+        key=f"{key_prefix}_page_size",
+    )
+    page_count = max(1, (len(ranked) + page_size - 1) // page_size)
+    page_key = f"{key_prefix}_page_{page_size}"
+    saved_page = int(st.session_state.get(page_key, 1))
+    page = min(saved_page, page_count)
+    st.session_state[page_key] = page
+    start = (page - 1) * page_size
+    displayed, _ = paginate_inspections(ranked, page, page_size)
+    end = start + len(displayed)
+
+    previous, page_status, next_page = st.columns([1, 2, 1])
+    with previous:
+        if st.button("← Previous", key=f"{key_prefix}_previous", disabled=page <= 1):
+            st.session_state[page_key] = page - 1
+            st.rerun()
+    with page_status:
+        st.caption(f"Page {page} of {page_count} · Showing {start + 1}–{end} of {len(ranked)} houses")
+    with next_page:
+        if st.button("Next →", key=f"{key_prefix}_next", disabled=page >= page_count):
+            st.session_state[page_key] = page + 1
+            st.rerun()
+
+    displayed["probability"] = displayed["probability"].map(lambda value: f"{value:.0%}")
+    displayed = displayed.rename(
+        columns={
+            "rank": "Visit order",
+            "source_row": "Register row",
+            "building_id": "Building ID",
+            "district_id": "District",
+            "vdcmun_id": "Municipality ID",
+            "municipality": "Municipality",
+            "ward_id": "Ward ID",
+            "ward": "Ward",
+            "address": "Address",
+            "probability": "Estimated risk",
+            "prediction": "Severe damage likely",
+            "priority": "Inspection group",
+        }
+    )
+    display_columns = [
+        column
+        for column in (
+            "Visit order",
+            "Building ID",
+            "District",
+            "Municipality",
+            "Municipality ID",
+            "Ward",
+            "Ward ID",
+            "Address",
+            "Register row",
+            "Estimated risk",
+            "Severe damage likely",
+            "Inspection group",
+        )
+        if column in displayed.columns
+    ]
+    st.dataframe(displayed[display_columns], hide_index=True, use_container_width=True)
 
 
 def show_hero(title: str, subtitle: str, section: str) -> None:
@@ -230,75 +289,97 @@ def show_hero(title: str, subtitle: str, section: str) -> None:
 
 def render_overview(model) -> None:
     show_hero(
-        "Building damage triage",
-        "A practical decision-support workspace for prioritising earthquake inspections.",
-        "Quake Priority · Operations",
+        "Inspection priority list",
+        "Find the buildings that should be checked first and share a clear visit order with your team.",
+        "Quake Priority · Field operations",
     )
-    metrics = get_latest_metrics()
-    model_time = pd.Timestamp(MODEL_PATH.stat().st_mtime, unit="s").strftime("%d %b %Y")
-    data_path = DATA_RAW / "NepalEarthquakeDamage2015.csv"
-    cols = st.columns(4)
-    cols[0].metric("Model status", "Ready", help=f"Saved pipeline: {MODEL_PATH.name}")
-    cols[1].metric("Model version", "1.0.0")
-    cols[2].metric("Input features", len(FEATURES))
-    cols[3].metric("Model artifact", model_time, help=f"{MODEL_PATH.stat().st_size / 1024:.0f} KB")
-
-    st.markdown('<div class="section-label">Validation snapshot · held-out districts</div>', unsafe_allow_html=True)
-    if metrics:
-        metric_cols = st.columns(4)
-        for column, key, label, help_text in zip(
-            metric_cols,
-            ("pr_auc", "recall_severe", "precision_severe", "precision_at_top_k"),
-            ("PR-AUC", "Severe recall", "Severe precision", "Precision · top 20%"),
-            (
-                "Average precision on the held-out district test set.",
-                "Share of severe buildings identified at the default threshold.",
-                "Share of flagged buildings that were severe.",
-                "Severe share among the highest-risk 20% of buildings.",
-            ),
-        ):
-            value = metrics.get(key)
-            column.metric(label, f"{value:.3f}" if value is not None else "—", help=help_text)
-        baseline_rows = [
-            {"Model": "Majority class", "PR-AUC": metrics.get("majority_pr_auc"), "Recall": metrics.get("majority_recall_severe"), "Precision": metrics.get("majority_precision_severe")},
-            {"Model": "Logistic regression", "PR-AUC": metrics.get("logistic_pr_auc"), "Recall": metrics.get("logistic_recall_severe"), "Precision": metrics.get("logistic_precision_severe")},
-            {"Model": "LightGBM", "PR-AUC": metrics.get("pr_auc"), "Recall": metrics.get("recall_severe"), "Precision": metrics.get("precision_severe")},
-        ]
-        st.dataframe(pd.DataFrame(baseline_rows).set_index("Model").style.format("{:.3f}", na_rep="—"), use_container_width=True)
-    else:
-        st.info("No MLflow validation run is available here yet. Train the model with `make train` to populate experiment metrics.")
-
-    st.markdown('<div class="section-label">Model and data at a glance</div>', unsafe_allow_html=True)
-    left, right = st.columns([1.2, 1])
-    with left:
-        st.subheader("What the model uses")
-        st.write(
-            "Pre-earthquake floor count, building age, plinth area, height, "
-            "land surface, foundation, roof, floor types, position, and plan configuration."
-        )
-        st.caption("District is retained for batch reporting but is not a model feature.")
-        if (ROOT / "reports" / "figures" / "shap_summary.png").is_file():
-            st.image(ROOT / "reports" / "figures" / "shap_summary.png", caption="Global SHAP feature importance")
-    with right:
-        st.subheader("Reference survey")
-        if data_path.is_file():
-            st.success(f"Available · {data_path.name}")
-            st.caption("Open Data explorer to review distributions, missingness, and sample records.")
-        else:
-            st.warning("Reference CSV is not installed. Prediction and CSV triage still work.")
-        classifier = model.named_steps.get("classifier") if hasattr(model, "named_steps") else model
-        st.write(
-            {
-                "Estimator": type(classifier).__name__,
-                "Trees": getattr(classifier, "n_estimators", "—"),
-                "Default severe threshold": f"{DECISION_THRESHOLD:.0%}",
-            }
-        )
-    st.markdown(
-        '<div class="note"><strong>Safety:</strong> Scores support triage only. '
-        "They do not replace qualified structural assessment or emergency-response protocols.</div>",
-        unsafe_allow_html=True,
+    st.write(
+        "Upload a building register with each house's pre-earthquake details. "
+        "After scanning, the dashboard ranks buildings from highest to lowest estimated severe-damage risk."
     )
+    template_col, upload_col = st.columns([1, 2])
+    with template_col:
+        st.download_button(
+            "Download 100-house sample input CSV",
+            data=SAMPLE_BUILDINGS_PATH.read_bytes(),
+            file_name="sample_building_register.csv",
+            mime="text/csv",
+            use_container_width=True,
+        )
+    with upload_col:
+        uploaded = st.file_uploader(
+            "Upload building register (CSV)",
+            type=["csv"],
+            key="overview_building_register",
+            help="A building ID, district, and ward or address help teams locate each house. Required building details are listed in the template.",
+        )
+    st.caption(
+        "The sample contains 100 fictional building records in the required input format. "
+        "Replace the sample values with verified building details before using this for real planning."
+    )
+
+    if uploaded is None:
+        st.info(
+            "No building register uploaded. Download the sample input CSV to see the required format, "
+            "then upload your completed register to scan and create a priority list."
+        )
+        st.markdown(
+            "**Required building details:** floors, age, floor area, height, land surface, "
+            "foundation, roof, ground floor, upper floors, position, and plan shape."
+        )
+        st.caption(
+            "Building ID, district, municipality, ward, and address are optional location details "
+            "that will appear in the ranked results when provided."
+        )
+        with st.expander("Important safety note"):
+            st.write(
+                "This is a screening aid, not a structural safety check. "
+                "Inspection teams should confirm every building on site and follow local emergency procedures."
+            )
+        return
+
+    upload_bytes = uploaded.getvalue()
+    upload_id = hashlib.sha256(upload_bytes).hexdigest()
+    if st.session_state.get("overview_upload_id") != upload_id:
+        st.session_state.pop("overview_ranked_list", None)
+        st.session_state["overview_upload_id"] = upload_id
+    try:
+        frame, warnings = validate_batch(upload_bytes)
+    except ValueError as exc:
+        st.error(f"Could not create the inspection list: {exc}")
+        return
+    for message in warnings:
+        st.warning(message)
+
+    if st.button("Scan buildings and create inspection priority list", type="primary"):
+        with st.spinner("Preparing the inspection order…"):
+            try:
+                st.session_state["overview_ranked_list"] = rank_inspections(frame, model=model)
+            except (FileNotFoundError, ValueError) as exc:
+                st.error(f"Could not create the inspection list: {exc}")
+                return
+
+    ranked = st.session_state.get("overview_ranked_list")
+    if ranked is None:
+        st.caption(f"{len(frame):,} buildings ready to be ranked.")
+        return
+
+    priorities = ranked["priority"].value_counts().reindex(["High", "Medium", "Low"], fill_value=0)
+    summary = st.columns(3)
+    summary[0].metric("Buildings in list", f"{len(ranked):,}")
+    summary[1].metric("Arrange inspection first", f"{priorities['High']:,}")
+    summary[2].metric("Next inspection group", f"{priorities['Medium']:,}")
+
+    st.subheader("Houses to inspect first")
+    render_inspection_table(ranked, f"overview_uploaded_{upload_id[:12]}")
+    st.download_button(
+        "Download complete inspection list",
+        data=ranked.to_csv(index=False).encode("utf-8"),
+        file_name="quake_priority_inspection_list.csv",
+        mime="text/csv",
+        type="primary",
+    )
+    st.caption("Risk estimates help teams plan visits; they do not confirm whether a building is safe.")
 
 
 def render_assessment(model) -> None:
@@ -381,9 +462,9 @@ def render_batch(model) -> None:
         "Batch triage · Ranked inspections",
     )
     st.download_button(
-        "Download CSV template",
-        data=batch_template(model),
-        file_name="quake_priority_template.csv",
+        "Download 100-house sample input CSV",
+        data=SAMPLE_BUILDINGS_PATH.read_bytes(),
+        file_name="sample_building_register.csv",
         mime="text/csv",
     )
     st.caption("Required columns: all pre-earthquake model features. `district_id` is optional; post-earthquake and target columns are ignored.")
@@ -406,17 +487,13 @@ def render_batch(model) -> None:
     for message in warnings:
         st.warning(message)
 
-    if st.button(f"Rank {len(frame):,} buildings", type="primary"):
+    if st.button(f"Scan and rank {len(frame):,} buildings", type="primary"):
         with st.spinner("Scoring the uploaded buildings…"):
             try:
-                ranked = predict_batch(frame, model=model)
+                ranked = rank_inspections(frame, model=model)
             except (FileNotFoundError, ValueError) as exc:
                 st.error(f"Batch scoring failed: {exc}")
                 return
-        ranked.insert(0, "rank", np.arange(1, len(ranked) + 1))
-        ranked.insert(1, "source_row", ranked.index + 1)
-        if "building_id" in frame.columns:
-            ranked.insert(2, "building_id", frame.iloc[ranked["source_row"].to_numpy() - 1]["building_id"].to_numpy())
         ranked["probability"] = ranked["probability"].map(lambda value: f"{value:.1%}")
         st.session_state["quake_priority_batch"] = ranked
 
@@ -500,7 +577,12 @@ def render_data_explorer() -> None:
         if candidates:
             feature = st.selectbox("Choose a feature", candidates)
             if pd.api.types.is_numeric_dtype(filtered[feature]):
-                st.bar_chart(filtered[feature].dropna().value_counts(bins=20, sort=False).sort_index(), color="#2f7180")
+                histogram = filtered[feature].dropna().value_counts(bins=20, sort=False).sort_index()
+                histogram.index = [
+                    f"{interval.left:g} to {interval.right:g}"
+                    for interval in histogram.index
+                ]
+                st.bar_chart(histogram, color="#2f7180")
             else:
                 st.bar_chart(filtered[feature].fillna("Missing").astype(str).value_counts().head(15), color="#2f7180")
         else:
@@ -538,8 +620,8 @@ with st.sidebar:
         label_visibility="collapsed",
     )
     st.markdown("---")
-    st.caption("Model v1.0.0 · District-aware validation")
-    st.caption("Human inspection remains essential.")
+    st.caption("Ready to plan inspections")
+    st.caption("On-site checks are always required.")
 
 if page == "Overview":
     render_overview(model)

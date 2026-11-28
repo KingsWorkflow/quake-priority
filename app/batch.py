@@ -6,6 +6,19 @@ import numpy as np
 import pandas as pd
 
 from src.config import FEATURES, NUMERIC_FEATURES
+from src.predict import predict_batch
+
+INSPECTION_DETAILS = (
+    "building_id",
+    "vdcmun_id",
+    "municipality",
+    "ward_id",
+    "ward",
+    "address",
+    "locality",
+    "latitude",
+    "longitude",
+)
 
 
 def validate_batch(file_bytes: bytes) -> tuple[pd.DataFrame, list[str]]:
@@ -44,3 +57,28 @@ def validate_batch(file_bytes: bytes) -> tuple[pd.DataFrame, list[str]]:
     if frame[FEATURES].isna().any().any():
         warnings.append("Missing feature values will be imputed by the trained pipeline.")
     return frame, warnings
+
+
+def rank_inspections(frame: pd.DataFrame, model) -> pd.DataFrame:
+    ranked = predict_batch(frame, model=model)
+    ranked.insert(0, "rank", np.arange(1, len(ranked) + 1))
+    ranked.insert(1, "source_row", ranked.index + 1)
+    positions = ranked["source_row"].to_numpy() - 1
+    details = [column for column in INSPECTION_DETAILS if column in frame.columns]
+    for offset, column in enumerate(details):
+        ranked.insert(2 + offset, column, frame.iloc[positions][column].to_numpy())
+    return ranked
+
+
+def paginate_inspections(
+    ranked: pd.DataFrame, page: int, page_size: int
+) -> tuple[pd.DataFrame, int]:
+    if page < 1:
+        raise ValueError("Page number must be at least 1.")
+    if page_size < 1:
+        raise ValueError("Page size must be at least 1.")
+    page_count = max(1, (len(ranked) + page_size - 1) // page_size)
+    if page > page_count:
+        raise ValueError(f"Page number cannot exceed {page_count}.")
+    start = (page - 1) * page_size
+    return ranked.iloc[start : start + page_size].copy(), page_count

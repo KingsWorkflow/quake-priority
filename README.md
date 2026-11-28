@@ -46,6 +46,7 @@ Metrics come from a fixed district-grouped held-out test set (20% of districts).
 ├── Makefile
 ├── data/
 │   ├── raw/                # not committed
+│   ├── sample_building_register.csv # 100-house synthetic upload example
 │   └── processed/
 ├── notebooks/
 │   ├── 01_eda.ipynb
@@ -83,6 +84,13 @@ source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 ```
 Place the downloaded CSV at `data/raw/NepalEarthquakeDamage2015.csv`.
+Use [`data/sample_building_register.csv`](./data/sample_building_register.csv) as a
+100-house synthetic example of the building-register upload format. Replace its
+fictional building and location details with verified records before creating an
+operational priority list. The dashboard displays a ranked table only after you
+upload a register and select **Scan buildings and create inspection priority list**.
+The older `data/sample_buildings.csv` filename is retained as a compatibility copy
+for dashboard processes that already imported the previous path.
 
 ## Usage
 ```bash
