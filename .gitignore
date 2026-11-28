@@ -3,6 +3,7 @@
 __pycache__/
 mlruns/
 models/*.joblib
+!models/model.joblib
 data/raw/*.csv
 data/processed/*
 /.ipynb_checkpoints/
